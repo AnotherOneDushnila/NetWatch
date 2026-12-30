@@ -48,7 +48,7 @@ func Parse(input string) (Target, error) {
 		if err != nil || u.Host == "" {
 			return Target{}, fmt.Errorf("invalid url %q", raw)
 		}
-		s = u.Host // host[:port]; схему и путь пока отбрасываем
+		s = u.Host
 	}
 
 	host, port, err := splitHostPort(s)
@@ -68,14 +68,14 @@ func Parse(input string) (Target, error) {
 }
 
 func splitHostPort(s string) (string, uint16, error) {
-	// голый IPv4/IPv6 без порта (::1 нельзя отдавать в SplitHostPort)
+	// голый IPv4/IPv6 без порта нельзя отдавать в SplitHostPort)
 	if _, err := netip.ParseAddr(s); err == nil {
 		return s, 0, nil
 	}
 
 	host, p, err := net.SplitHostPort(s)
 	if err != nil {
-		// порта нет: это должен быть простой домен
+		// порта нет - это должен быть простой домен
 		if strings.ContainsAny(s, ":[]") {
 			return "", 0, fmt.Errorf("invalid target %q", s)
 		}
@@ -109,7 +109,7 @@ func normalizeDomain(h string) (string, error) {
 		}
 	}
 
-	// "999.1.1.1" или "1.2.3": похоже на кривой IP, а не на домен
+	// "999.1.1.1" или "1.2.3" - жб не домен
 	if isAllDigits(labels[len(labels)-1]) {
 		return "", fmt.Errorf("invalid target %q: looks like a malformed IP", h)
 	}

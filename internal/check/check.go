@@ -17,6 +17,7 @@ const (
 	LayerHost                      // ping, tcp, tls, http
 )
 
+// Коды для local
 const (
 	CodeInterfacesReadFailed = "interfaces_read_failed"
 	CodeNoInterface          = "no_interface"
@@ -47,11 +48,11 @@ func (l Layer) ToString() string {
 type Status int
 
 const (
-	StatusUnknown Status = iota // нулевое значение: проверка не отработала
+	StatusUnknown Status = iota // проверка не отработала
 	StatusOK
-	StatusWarn // работает, но есть подозрение (VPN, прокси)
+	StatusWarn // работает, но есть подозрение (VPN, прокси...)
 	StatusFail
-	StatusSkip // не запускалась: нижний слой упал или не применима
+	StatusSkip // проверка не запускалась т.к. нижний слой упал или не применима
 	StatusInfo // просто факт, без оценки
 )
 
@@ -91,6 +92,6 @@ type Check interface {
 	Run(ctx context.Context, t target.Target, s *State) Result
 }
 
-// State: факты, которые проверки передают друг другу (резолвнутые IP, режим сети и т.д.).
+// State - факты, которые проверки передают друг другу (резолвнутые IP, режим сети и т.д.).
 // Пока заглушка
 type State struct{}
