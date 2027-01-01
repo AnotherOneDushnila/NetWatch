@@ -26,6 +26,8 @@ const (
 	CodeLinkLocalOnly        = "link_local_only"
 	CodeNoAddress            = "no_address"
 	CodeAddressReadFailed    = "address_read_failed"
+	CodeTunnelOnly           = "tunnel_interface_only"
+	CodeTunnelActive         = "physical_and_tunnel_active"
 )
 
 func (l Layer) ToString() string {

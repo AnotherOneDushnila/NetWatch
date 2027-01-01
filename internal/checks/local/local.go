@@ -5,29 +5,73 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strings"
 
 	"github.com/AnotherOneDushnila/NetWatch/internal/check"
 	"github.com/AnotherOneDushnila/NetWatch/internal/target"
 )
 
+// Структура для локальной проверки
 type LocalCheck struct{}
 
 type addrInfo struct {
-	Interface    net.Interface
-	IP           net.IP
-	HasInterface bool
-	HasUp        bool
-	HasRunning   bool
-	HasLinkLocal bool
-	AddrError    error
+	TunnelInterface net.Interface // Запоимнаем tun интерфейс
+	Interface       net.Interface
+	TunnelIP        net.IP // Валидный ip-адрес при tun интерфейсе
+	IP              net.IP
+	HasInterface    bool
+	HasUp           bool
+	HasRunning      bool
+	HasLinkLocal    bool
+	AddrError       error
+}
+
+// Чтоб лишний раз не пересоздавать
+var (
+	prefixes = []string{
+		"tun", "tap", "utun", "wg", "gre", "sit", "ipip",
+		"ipsec", "ppp", "vti", "xfrm", "tailscale", "zt", "wireguard",
+	}
+
+	virtualPrefixes = []string{
+		"docker", "br-", "veth", "virbr", "vmnet", "vboxnet", "bridge100",
+	}
+)
+
+// Отлавливаем докеры и виртуалки
+func isVirtual(iface net.Interface) bool {
+	for _, p := range virtualPrefixes {
+		if strings.HasPrefix(iface.Name, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func isTunnel(iface net.Interface) bool {
+	if iface.Flags&net.FlagPointToPoint != 0 {
+		return true
+	}
+
+	name := strings.ToLower(iface.Name)
+
+	for _, p := range prefixes {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // Ищет действующий не-loopback интерфейс с глобальным unicast IP-адресом.
+// Из-за того, что на старых версиях golang (и пакета net соотвественно) флаг FlagRunning может
+// вовсе не выставляться - рекоммендуется использовать версию go не ниже текущей (1.27.3 на момент написания комментария).
 func validAddr(ifs []net.Interface) addrInfo {
 	result := addrInfo{}
 
 	for _, inter := range ifs {
-		if inter.Flags&net.FlagLoopback != 0 {
+		if inter.Flags&net.FlagLoopback != 0 || isVirtual(inter) {
 			continue
 		}
 
@@ -59,7 +103,7 @@ func validAddr(ifs []net.Interface) addrInfo {
 
 			ip := ipNet.IP
 
-			if ip.IsLinkLocalUnicast() {
+			if ip.IsLinkLocalUnicast() && ip.To4() != nil {
 				result.HasLinkLocal = true
 				continue
 			}
@@ -68,10 +112,18 @@ func validAddr(ifs []net.Interface) addrInfo {
 				continue
 			}
 
-			result.Interface = inter
-			result.IP = ip
+			if isTunnel(inter) {
+				if result.TunnelIP == nil {
+					result.TunnelInterface = inter
+					result.TunnelIP = ip
+				}
+				continue
+			}
 
-			return result
+			if result.IP == nil {
+				result.Interface = inter
+				result.IP = ip
+			}
 		}
 	}
 
@@ -92,10 +144,31 @@ func (c LocalCheck) Run(_ context.Context, _ target.Target, s *check.State) chec
 
 	info := validAddr(interfaces)
 
+	// Если у пользователя и физ интерфейс есть и условный впн параллельно висит
+	if info.IP != nil && info.TunnelIP != nil {
+		return check.Result{
+			Status: check.StatusWarn,
+			Code:   check.CodeTunnelActive,
+			Detail: fmt.Sprintf("%s %s, tunnel %s %s: a tunnel is active, further results may be affected.",
+				info.Interface.Name, info.IP, info.TunnelInterface.Name, info.TunnelIP),
+		}
+	}
+
+	// База
 	if info.IP != nil {
 		return check.Result{
 			Status: check.StatusOK,
 			Detail: fmt.Sprintf("%s %s", info.Interface.Name, info.IP.String()),
+		}
+	}
+
+	// Только туннельный интерфейс в доступе (аккуратничаем с ppp, ибо это не всегда условный впн)
+	if info.TunnelIP != nil {
+		return check.Result{
+			Status: check.StatusWarn,
+			Code:   check.CodeTunnelOnly,
+			Detail: fmt.Sprintf("%s %s: only a tunnel or point-to-point address found. If you don't use PPPoE or a modem, check Wi-Fi or the network cable.",
+				info.TunnelInterface.Name, info.TunnelIP),
 		}
 	}
 
@@ -111,7 +184,7 @@ func (c LocalCheck) Run(_ context.Context, _ target.Target, s *check.State) chec
 		return check.Result{
 			Status: check.StatusFail,
 			Code:   check.CodeInterfaceDown,
-			Detail: "No administratively active interfaces found.",
+			Detail: "No active interfaces found (disabled or no link).",
 		}
 	}
 
@@ -143,7 +216,7 @@ func (c LocalCheck) Run(_ context.Context, _ target.Target, s *check.State) chec
 	return check.Result{
 		Status: check.StatusFail,
 		Code:   check.CodeNoAddress,
-		Detail: "No usable IP address found.",
+		Detail: "No valid IP address on any active network interface. Check your Wi-Fi connection or Ethernet cable.",
 	}
 }
 
