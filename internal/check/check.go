@@ -28,9 +28,13 @@ const (
 	CodeAddressReadFailed    = "address_read_failed"
 	CodeTunnelOnly           = "tunnel_interface_only"
 	CodeTunnelActive         = "physical_and_tunnel_active"
+
+	// Коды для clock и proxy
+	CodeClockBehind = "clock_behind"
+	CodeProxySet    = "proxy_set"
 )
 
-func (l Layer) ToString() string {
+func (l Layer) String() string {
 	switch l {
 	default:
 		return "unknown"

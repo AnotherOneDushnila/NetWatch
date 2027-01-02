@@ -34,6 +34,8 @@ func main() {
 
 	checkList := []check.Check{
 		local.LocalCheck{},
+		local.ProxyCheck{},
+		local.ClockCheck{},
 	}
 
 	ctx := context.Background()
@@ -41,4 +43,5 @@ func main() {
 	res := runner.Run(ctx, checkList, t)
 
 	fmt.Printf("%+v\n", res)
+
 }
